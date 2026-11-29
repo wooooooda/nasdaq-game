@@ -1405,6 +1405,7 @@
             <input type="text" id="nickname-input" class="nick-input" maxlength="12" placeholder="공용 랭킹 등록 닉네임 입력" />
             <button type="button" id="btn-save-rank" class="save-rank-btn">공용 랭킹 등록</button>
           </div>
+          <div id="save-rank-feedback" style="font-size:11.5px; font-weight:800; min-height:16px; color:#94a3b8; text-align:right;"></div>
         </div>
       </div>
 
@@ -1815,6 +1816,7 @@
         statFeesPaid: document.getElementById("stat-fees-paid"),
         nicknameInput: document.getElementById("nickname-input"),
         btnSaveRank: document.getElementById("btn-save-rank"),
+        saveRankFeedback: document.getElementById("save-rank-feedback"),
         resultHofSyncStatus: document.getElementById("result-hof-sync-status"),
         resultHofBody: document.getElementById("result-hof-body"),
         btnRestart: document.getElementById("btn-restart"),
@@ -1889,7 +1891,7 @@
 
         try {
           const baseUrl = SUPABASE_CONFIG.url.replace(/\/+$/, "");
-          const endpoint = `${baseUrl}/rest/v1/${SUPABASE_CONFIG.table}?select=id,player_uid,nickname,equity,max_streak,survival_sec,grade&order=equity.desc&limit=10`;
+          const endpoint = `${baseUrl}/rest/v1/${SUPABASE_CONFIG.table}?select=*&order=equity.desc&limit=10`;
           const res = await fetch(endpoint, {
             method: "GET",
             headers: buildSupabaseHeaders()
@@ -1899,11 +1901,8 @@
             let serverMsg = "";
             try {
               const errBody = await res.json();
-              serverMsg = errBody.message || errBody.hint || "";
+              serverMsg = errBody.message || errBody.details || errBody.hint || "";
             } catch (e) {}
-            if (res.status === 401) {
-              throw new Error(`HTTP 401 (${serverMsg || "API 키 권한 오류 — Legacy anon public 키(eyJ...) 확인 필요"})`);
-            }
             if (res.status === 404) {
               throw new Error(`HTTP 404 (${serverMsg || "leaderboard 테이블이 아직 생성되지 않았습니다"})`);
             }
@@ -1915,16 +1914,19 @@
           publicLeaderboard = Array.isArray(rows)
             ? rows
                 .filter((r) => r && Number.isFinite(Number(r.equity)) && Number(r.equity) >= 0 && Number(r.equity) <= MAX_VALID_EQUITY)
-                .map((r) => ({
-                  id: r.id || "",
-                  player_uid: String(r.player_uid || ""),
-                  nickname: sanitizeNickname(r.nickname),
-                  equity: Number(r.equity),
-                  max_streak: Math.max(0, Math.floor(Number(r.max_streak) || 0)),
-                  survival_sec: Math.max(0, Math.floor(Number(r.survival_sec) || 0)),
-                  grade: String(r.grade || "개미"),
-                  isMe: String(r.player_uid || "") === myUid
-                }))
+                .map((r) => {
+                  const rowToken = String(r.player_token || r.player_uid || "");
+                  return {
+                    id: r.id || "",
+                    player_uid: rowToken,
+                    nickname: sanitizeNickname(r.nickname),
+                    equity: Number(r.equity),
+                    max_streak: Math.max(0, Math.floor(Number(r.max_streak) || 0)),
+                    survival_sec: Math.max(0, Math.floor(Number(r.survival_sec) || 0)),
+                    grade: String(r.grade || r.tier_name || "개미"),
+                    isMe: rowToken === myUid
+                  };
+                })
                 .sort((a, b) => b.equity - a.equity)
                 .slice(0, 10)
             : [];
@@ -1953,35 +1955,68 @@
           throw new Error(`연속 등록 방지: ${remainSec}초 후 다시 등록할 수 있습니다.`);
         }
 
-        const payload = {
-          player_uid: getPlayerUid(),
+        const uid = getPlayerUid();
+        const fullPayload = {
+          player_token: uid,
+          player_uid: uid,
           nickname: cleanNick,
           equity: Math.round(cleanEquity * 100) / 100,
+          pnl_pct: Math.round(((cleanEquity - INITIAL_CASH) / INITIAL_CASH) * 10000) / 100,
           max_streak: Math.max(0, Math.floor(Number(entry.max_streak) || 0)),
           survival_sec: Math.max(0, Math.floor(Number(entry.survival_sec) || 0)),
-          grade: String(entry.grade || "개미").slice(0, 24)
+          grade: String(entry.grade || "개미").slice(0, 24),
+          tier_name: String(entry.grade || "개미").slice(0, 24)
+        };
+
+        const corePayload = {
+          player_token: uid,
+          nickname: fullPayload.nickname,
+          equity: fullPayload.equity,
+          pnl_pct: fullPayload.pnl_pct,
+          max_streak: fullPayload.max_streak,
+          survival_sec: fullPayload.survival_sec,
+          tier_name: fullPayload.tier_name
+        };
+
+        const minimalPayload = {
+          player_token: uid,
+          nickname: fullPayload.nickname,
+          equity: fullPayload.equity,
+          pnl_pct: fullPayload.pnl_pct,
+          tier_name: fullPayload.tier_name
         };
 
         const baseUrl = SUPABASE_CONFIG.url.replace(/\/+$/, "");
         const endpoint = `${baseUrl}/rest/v1/${SUPABASE_CONFIG.table}`;
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: buildSupabaseHeaders({ Prefer: "return=representation" }),
-          body: JSON.stringify(payload)
-        });
+        const candidates = [fullPayload, corePayload, minimalPayload];
+        let lastErrorMsg = "공용 랭킹 등록 실패";
 
-        if (!res.ok) {
+        for (let i = 0; i < candidates.length; i++) {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: buildSupabaseHeaders({ Prefer: "return=representation" }),
+            body: JSON.stringify(candidates[i])
+          });
+
+          if (res.ok) {
+            safeStorage.setItem(LAST_SUBMIT_TS_KEY, String(now));
+            const inserted = await res.json();
+            return Array.isArray(inserted) && inserted[0] ? inserted[0] : candidates[i];
+          }
+
           let serverMsg = "";
           try {
             const errBody = await res.json();
-            serverMsg = errBody.message || errBody.hint || "";
+            serverMsg = errBody.message || errBody.details || errBody.hint || "";
           } catch (e) {}
-          throw new Error(`등록 실패 (HTTP ${res.status}${serverMsg ? ": " + serverMsg : ""})`);
+          lastErrorMsg = `등록 실패 (HTTP ${res.status}${serverMsg ? ": " + serverMsg : ""})`;
+
+          if (res.status !== 400) {
+            break;
+          }
         }
 
-        safeStorage.setItem(LAST_SUBMIT_TS_KEY, String(now));
-        const inserted = await res.json();
-        return Array.isArray(inserted) && inserted[0] ? inserted[0] : payload;
+        throw new Error(lastErrorMsg);
       }
 
       function getSavedNickname() {
@@ -2375,6 +2410,10 @@
         dom.actionButtonsWrap.classList.remove("tilt-jitter");
         dom.btnSaveRank.disabled = false;
         dom.btnSaveRank.textContent = "공용 랭킹 등록";
+        if (dom.saveRankFeedback) {
+          dom.saveRankFeedback.textContent = "";
+          dom.saveRankFeedback.style.color = "#94a3b8";
+        }
 
         const nick = getSavedNickname();
         setSavedNickname(nick, false);
@@ -3366,6 +3405,10 @@
         dom.nicknameInput.value = getSavedNickname();
         dom.btnSaveRank.disabled = false;
         dom.btnSaveRank.textContent = "공용 랭킹 등록";
+        if (dom.saveRankFeedback) {
+          dom.saveRankFeedback.textContent = "닉네임을 확인하고 등록 버튼을 눌러주세요.";
+          dom.saveRankFeedback.style.color = "#94a3b8";
+        }
 
         dom.resultModal.classList.add("show");
         drawReplayChart();
@@ -3527,6 +3570,10 @@
           const cleanNick = setSavedNickname(dom.nicknameInput.value, false);
           dom.btnSaveRank.disabled = true;
           dom.btnSaveRank.textContent = "등록 중...";
+          if (dom.saveRankFeedback) {
+            dom.saveRankFeedback.textContent = "🔄 Supabase 공용 서버에 기록 전송 중...";
+            dom.saveRankFeedback.style.color = "#fbbf24";
+          }
 
           try {
             const finalEq = Math.max(0, state.equity);
@@ -3541,15 +3588,24 @@
 
             state.lastSubmittedId = inserted && inserted.id ? inserted.id : null;
             dom.btnSaveRank.textContent = "공용 랭킹 등록 완료 ✓";
+            if (dom.saveRankFeedback) {
+              dom.saveRankFeedback.textContent = `✅ [${cleanNick}] 공용 명예의 전당 등록 완료!`;
+              dom.saveRankFeedback.style.color = "#34d399";
+            }
             showToast(`🏆 공용 명예의 전당에 [${cleanNick}] 기록이 등록되었습니다!`, "win");
 
             await fetchPublicLeaderboard();
             updateGapTrackerUI("result", finalEq);
             renderLeaderboardTable(dom.resultHofBody, state.lastSubmittedId);
           } catch (err) {
+            const msg = err && err.message ? err.message : "공용 랭킹 등록 실패";
             dom.btnSaveRank.disabled = false;
             dom.btnSaveRank.textContent = "공용 랭킹 등록";
-            showToast(`⚠️ ${err && err.message ? err.message : "공용 랭킹 등록 실패"}`, "warn");
+            if (dom.saveRankFeedback) {
+              dom.saveRankFeedback.textContent = `⚠️ ${msg}`;
+              dom.saveRankFeedback.style.color = "#f87171";
+            }
+            showToast(`⚠️ ${msg}`, "warn");
           }
         });
 
