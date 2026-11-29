@@ -321,8 +321,80 @@
     .mini-hud-btn:hover { background: #334155; }
 
     /* ==========================================================================
-       4. 나스닥 거시경제 뉴스 티커 배너
+       4. 나스닥 거시경제 뉴스 티커 배너 & 트레이더 닉네임 바
        ========================================================================== */
+    .sub-header-bar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      align-items: stretch;
+    }
+
+    .trader-chip-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 9px;
+      padding: 5px 9px;
+      min-height: 36px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+    }
+    .trader-chip-bar.saved-flash {
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.14);
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.28);
+    }
+    .active-trader-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pre-nick-input {
+      width: 108px;
+      min-width: 72px;
+      background: var(--bg-panel-dark);
+      border: 1px solid #475569;
+      color: #f8fafc;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 6px;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .pre-nick-input:focus {
+      border-color: #fbbf24;
+    }
+    .pre-nick-btn {
+      background: #334155;
+      border: 1px solid #64748b;
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pre-nick-btn:hover {
+      background: #f59e0b;
+      border-color: #f59e0b;
+      color: #0f172a;
+    }
+
     .news-banner {
       display: flex;
       align-items: center;
@@ -854,6 +926,8 @@
       font-size: 13px;
       font-weight: 700;
       outline: none;
+      user-select: text;
+      -webkit-user-select: text;
     }
     .nick-input:focus { border-color: #f59e0b; }
 
@@ -973,6 +1047,18 @@
         justify-content: space-between;
         padding: 5px 10px;
       }
+      .sub-header-bar {
+        grid-template-columns: 1fr;
+        gap: 5px;
+      }
+      .trader-chip-bar {
+        justify-content: space-between;
+        padding: 5px 8px;
+      }
+      .pre-nick-input {
+        flex: 1;
+        width: auto;
+      }
       .news-banner { flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 9px; }
       #news-text { white-space: normal; font-size: 11.5px; line-height: 1.35; }
       .workspace-grid { display: flex; flex-direction: column; flex: none; gap: 6px; }
@@ -1057,7 +1143,7 @@
         <div id="streak-sub" class="hud-sub mono">연승: 0회 · 연속손실: 0/2</div>
       </div>
 
-      <!-- 남은 시간 & 랭킹/사운드 -->
+      <!-- 남은 시간 & 랭킹/사운드 버튼 -->
       <div class="hud-card timer-box">
         <div class="hud-label" style="justify-content:center;">남은 시간</div>
         <div id="timer-display" class="mono">03:00</div>
@@ -1068,14 +1154,22 @@
       </div>
     </header>
 
-    <!-- 2. 나스닥 거시경제 뉴스 티커 배너 -->
-    <section id="news-banner" class="news-banner">
-      <div class="news-left">
-        <span id="news-tag" class="news-tag">CME NQ1! LIVE</span>
-        <div id="news-text">나스닥 100 선물 개장! 30초마다 유휴현금 5% 이자가 차감됩니다. 차트 진입가 선을 드래그해 TP/SL을 예약하세요!</div>
-      </div>
-      <div id="macro-countdown-pill" class="macro-timer-pill mono">지표발표: 20.0s · 이자차감: 30.0s</div>
-    </section>
+    <!-- 2. 나스닥 거시경제 뉴스 티커 배너 & 사전 트레이더 닉네임 설정 바 -->
+    <div class="sub-header-bar">
+      <section id="news-banner" class="news-banner">
+        <div class="news-left">
+          <span id="news-tag" class="news-tag">CME NQ1! LIVE</span>
+          <div id="news-text">나스닥 100 선물 개장! 30초마다 유휴현금 5% 이자가 차감됩니다. 차트 진입가 선을 드래그해 TP/SL을 예약하세요!</div>
+        </div>
+        <div id="macro-countdown-pill" class="macro-timer-pill mono">지표발표: 20.0s · 이자차감: 30.0s</div>
+      </section>
+
+      <section id="trader-chip-bar" class="trader-chip-bar" aria-label="트레이더 닉네임 사전 설정">
+        <span id="active-trader-pill" class="active-trader-pill">👤 <span id="active-trader-name">나스닥개미</span></span>
+        <input type="text" id="pre-nickname-input" class="pre-nick-input" maxlength="12" placeholder="닉네임 입력" autocomplete="off" />
+        <button type="button" id="btn-pre-save-nick" class="pre-nick-btn">적용</button>
+      </section>
+    </div>
 
     <!-- 3. 중앙 메인 영역: 실시간 차트 + 우측 실시간 DOM 호가창 -->
     <main class="workspace-grid">
@@ -1333,6 +1427,8 @@
       const DRAIN_RATE = 0.05;             // 유휴 현금 차감 비율 5%
       const HOF_STORAGE_KEY = "nq_futures_hall_of_fame_v2";
       const BEST_STORAGE_KEY = "nq_futures_personal_best_v2";
+      const NICKNAME_STORAGE_KEY = "nq_trader_nickname_v1";
+      const DEFAULT_NICKNAME = "나스닥개미";
       const MIN_CANVAS_W = 360;
       const MIN_CANVAS_H = 240;
 
@@ -1582,6 +1678,10 @@
         timerDisplay: document.getElementById("timer-display"),
         btnOpenHof: document.getElementById("btn-open-hof"),
         btnSoundToggle: document.getElementById("btn-sound-toggle"),
+        traderChipBar: document.getElementById("trader-chip-bar"),
+        activeTraderName: document.getElementById("active-trader-name"),
+        preNicknameInput: document.getElementById("pre-nickname-input"),
+        btnPreSaveNick: document.getElementById("btn-pre-save-nick"),
         newsBanner: document.getElementById("news-banner"),
         newsTag: document.getElementById("news-tag"),
         newsText: document.getElementById("news-text"),
@@ -1777,6 +1877,34 @@
         return false;
       }
 
+      function getSavedNickname() {
+        const raw = safeStorage.getItem(NICKNAME_STORAGE_KEY);
+        const cleaned = (raw || "").trim().slice(0, 12);
+        return cleaned || DEFAULT_NICKNAME;
+      }
+
+      function applyTraderNickname(rawInput, showFeedback = true) {
+        const cleaned = (rawInput || "").trim().slice(0, 12) || DEFAULT_NICKNAME;
+        safeStorage.setItem(NICKNAME_STORAGE_KEY, cleaned);
+        if (state) state.traderNickname = cleaned;
+
+        if (dom.activeTraderName) dom.activeTraderName.textContent = cleaned;
+        if (dom.preNicknameInput) dom.preNicknameInput.value = cleaned;
+        if (dom.nicknameInput) dom.nicknameInput.value = cleaned;
+
+        if (showFeedback) {
+          SoundFX.playOrder();
+          showToast(`👤 트레이더 닉네임 설정 완료: [${cleaned}]`, "win");
+          if (dom.traderChipBar) {
+            dom.traderChipBar.classList.remove("saved-flash");
+            void dom.traderChipBar.offsetWidth;
+            dom.traderChipBar.classList.add("saved-flash");
+            setTimeout(() => dom.traderChipBar.classList.remove("saved-flash"), 900);
+          }
+        }
+        return cleaned;
+      }
+
       function computeStandingMetrics(targetEquity, leaderboardList) {
         const sorted = [...leaderboardList].sort((a, b) => b.equity - a.equity).slice(0, 10);
         const top1 = sorted[0] ? sorted[0].equity : 420000;
@@ -1845,14 +1973,16 @@
           .sort((a, b) => b.equity - a.equity)
           .slice(0, 10);
 
-        // 내 기록 중 최고점 찾기
-        const playerEntries = sorted.filter((r) => r.isPlayer);
+        const activeNick = getSavedNickname();
+        // 내 기록 중 최고점 찾기 (isPlayer 플래그 또는 현재 설정된 닉네임 일치)
+        const playerEntries = sorted.filter((r) => r.isPlayer || r.nickname === activeNick);
         const myBestEquity = playerEntries.length > 0 ? Math.max(...playerEntries.map((r) => r.equity)) : -1;
 
         tbodyEl.innerHTML = sorted.map((row, idx) => {
           const rankIcon = idx === 0 ? "🥇 1" : idx === 1 ? "🥈 2" : idx === 2 ? "🥉 3" : `${idx + 1}`;
           const eqColor = row.equity > INITIAL_CASH ? "text-up" : row.equity < INITIAL_CASH ? "text-down" : "";
-          const isMyBest = row.isPlayer && Math.abs(row.equity - myBestEquity) < 0.01;
+          const isPlayerRow = Boolean(row.isPlayer || row.nickname === activeNick);
+          const isMyBest = isPlayerRow && Math.abs(row.equity - myBestEquity) < 0.01;
           const isNewRun = highlightRunId && row.id === highlightRunId;
 
           let trCls = "";
@@ -1889,9 +2019,11 @@
         const prevBest = getPersonalBestEquity();
         const prevBoard = loadLeaderboard();
         const prevProjectedRank = prevBest > 0 ? computeStandingMetrics(prevBest, prevBoard).projectedRank : 11;
+        const savedNick = getSavedNickname();
 
         state = {
           isGameOver: false,
+          traderNickname: savedNick,
           cash: INITIAL_CASH,
           contractType: "MNQ",
           selectedQty: "1",
@@ -1954,6 +2086,7 @@
         dom.newsText.textContent = "나스닥 100 선물 개장! 30초마다 유휴현금 5% 이자가 차감됩니다. 차트 진입가 선을 드래그해 TP/SL을 예약하세요!";
         dom.btnSaveRank.disabled = false;
         dom.btnSaveRank.textContent = "명예의 전당 등록";
+        applyTraderNickname(savedNick, false);
 
         syncButtonsUI();
         updateAllUI();
@@ -3009,6 +3142,10 @@
         dom.statPeakEquity.textContent = fmtUSD(state.stats.peakEquity);
         dom.statFeesPaid.textContent = `-${fmtUSD(state.stats.totalFeesPaid)}`;
 
+        if (dom.nicknameInput) {
+          dom.nicknameInput.value = getSavedNickname();
+        }
+
         state.lastRankClimbed = rankClimbed;
         renderLeaderboardTable(dom.resultHofBody, null);
         dom.resultModal.classList.add("show");
@@ -3157,10 +3294,26 @@
       dom.btnCloseHof.addEventListener("click", () => dom.hofOnlyModal.classList.remove("show"));
       dom.btnHofContinue.addEventListener("click", () => dom.hofOnlyModal.classList.remove("show"));
 
+      // 거래 전 / 세션 중 트레이더 닉네임 사전 설정
+      if (dom.btnPreSaveNick && dom.preNicknameInput) {
+        dom.btnPreSaveNick.addEventListener("click", () => {
+          SoundFX.ensure();
+          applyTraderNickname(dom.preNicknameInput.value, true);
+        });
+        dom.preNicknameInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            SoundFX.ensure();
+            applyTraderNickname(dom.preNicknameInput.value, true);
+            dom.preNicknameInput.blur();
+          }
+        });
+      }
+
       // 닉네임 랭킹 등록
       dom.btnSaveRank.addEventListener("click", () => {
         if (state.rankSaved) return;
-        const nick = (dom.nicknameInput.value || "").trim() || "익명트레이더";
+        const nick = applyTraderNickname(dom.nicknameInput.value, false);
         const finalEq = Math.max(0, state.cash);
         const survivalSec = Math.max(1, Math.round(ROUND_DURATION - state.timeLeft));
         const runId = "run_" + Date.now();
