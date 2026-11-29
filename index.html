@@ -518,24 +518,37 @@
       right: 82px;
       z-index: 15;
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
       gap: 4px;
       background: rgba(15, 23, 42, 0.88);
       border: 1px solid var(--border-color);
       padding: 3px;
       border-radius: 7px;
+      max-width: calc(100% - 175px);
     }
 
-    .chart-mode-btn {
+    .chart-ctrl-divider {
+      width: 1px;
+      height: 14px;
+      background: rgba(100, 116, 139, 0.45);
+      margin: 0 2px;
+    }
+
+    .chart-mode-btn, .speed-mode-btn {
       background: transparent;
       border: none;
       color: var(--text-muted);
       font-size: 10.5px;
       font-weight: 700;
-      padding: 3px 7px;
+      padding: 3px 6px;
       border-radius: 5px;
       cursor: pointer;
+      white-space: nowrap;
     }
     .chart-mode-btn.active { background: #334155; color: #fff; }
+    .speed-mode-btn.active { background: #f59e0b; color: #0f172a; font-weight: 900; }
 
     canvas#price-chart { display: block; width: 100%; height: 100%; }
 
@@ -1064,7 +1077,17 @@
       .workspace-grid { display: flex; flex-direction: column; flex: none; gap: 6px; }
       .chart-wrapper { width: 100%; height: 260px; min-height: 240px; }
       #current-price-display { font-size: 19px; }
-      .chart-controls-top { right: 76px; top: 8px; }
+      .chart-controls-top {
+        right: 76px;
+        top: 8px;
+        padding: 2px;
+        gap: 2px;
+        max-width: calc(100% - 84px);
+      }
+      .chart-mode-btn, .speed-mode-btn {
+        font-size: 9.5px;
+        padding: 2px 4.5px;
+      }
       .dom-panel { width: 100%; height: 170px; min-height: 160px; }
       .dom-row { font-size: 10.5px; padding: 1px 6px; }
       .selector-group { flex-wrap: wrap; }
@@ -1192,6 +1215,10 @@
         <div class="chart-controls-top">
           <button type="button" class="chart-mode-btn active" data-mode="candle">캔들</button>
           <button type="button" class="chart-mode-btn" data-mode="line">라인</button>
+          <span class="chart-ctrl-divider"></span>
+          <button type="button" class="speed-mode-btn" data-speed="0.75">여유 0.75x</button>
+          <button type="button" class="speed-mode-btn active" data-speed="1">보통 1.0x</button>
+          <button type="button" class="speed-mode-btn" data-speed="1.4">터보 1.4x</button>
         </div>
 
         <div id="toast-container"></div>
@@ -1420,7 +1447,9 @@
       const INITIAL_INDEX = 21500.00;      // 나스닥 100 선물 기준 지수
       const TICK_SIZE = 0.25;              // 최소 호가 단위 0.25pt
       const ROUND_DURATION = 180;          // 라운드 제한 시간 180초
-      const TICK_INTERVAL_MS = 500;        // 0.5초마다 1틱 갱신
+      const BASE_TICK_INTERVAL_MS = 650;   // 기본 1.0x 템포 (기존 500ms에서 살짝 여유 부여)
+      const SPEED_STORAGE_KEY = "nq_trader_tick_speed_v1";
+      const ALLOWED_SPEEDS = [0.75, 1, 1.4];
       const MAX_VISIBLE_CANDLES = 50;      // 최근 50틱 표시
       const MACRO_INTERVAL_SEC = 20.0;     // 20초마다 돌발 거시경제 지표 발표
       const DRAIN_INTERVAL_SEC = 30.0;     // 30초마다 유휴 현금 5% 생활비/이자 차감
@@ -1698,6 +1727,7 @@
         modeButtons: document.querySelectorAll(".mode-btn"),
         qtyButtons: document.querySelectorAll(".qty-btn"),
         chartModeButtons: document.querySelectorAll(".chart-mode-btn"),
+        speedModeButtons: document.querySelectorAll(".speed-mode-btn"),
         orderPreviewBox: document.getElementById("order-preview-box"),
         actionButtonsWrap: document.getElementById("action-buttons-wrap"),
         btnLong: document.getElementById("btn-long"),
@@ -1883,6 +1913,52 @@
         return cleaned || DEFAULT_NICKNAME;
       }
 
+      function getSavedTickSpeed() {
+        const raw = parseFloat(safeStorage.getItem(SPEED_STORAGE_KEY) || "1");
+        return ALLOWED_SPEEDS.includes(raw) ? raw : 1;
+      }
+
+      function syncSpeedButtonsUI() {
+        if (!dom.speedModeButtons) return;
+        const cur = state.tickSpeed || 1;
+        dom.speedModeButtons.forEach((btn) => {
+          const val = parseFloat(btn.dataset.speed);
+          btn.classList.toggle("active", Math.abs(val - cur) < 0.01);
+        });
+      }
+
+      function startTickScheduler() {
+        clearInterval(tickTimer);
+        const speed = state.tickSpeed || 1;
+        const intervalMs = Math.max(250, Math.round(BASE_TICK_INTERVAL_MS / speed));
+        tickTimer = setInterval(() => {
+          if (state.isGameOver) return;
+          state.tickCount++;
+          stepMarketTick(false);
+          state.stats.priceHistory.push({ tick: state.tickCount, price: market.currentPrice });
+          evaluatePositionTriggers();
+          updateAllUI();
+          drawMainChart();
+          renderDOMLadder();
+        }, intervalMs);
+      }
+
+      function applyTickSpeed(newSpeed, showFeedback = true) {
+        const validSpeed = ALLOWED_SPEEDS.includes(newSpeed) ? newSpeed : 1;
+        safeStorage.setItem(SPEED_STORAGE_KEY, String(validSpeed));
+        if (state) state.tickSpeed = validSpeed;
+        syncSpeedButtonsUI();
+
+        if (!state.isGameOver) {
+          startTickScheduler();
+        }
+        if (showFeedback) {
+          const labelMap = { 0.75: "여유 (0.75x)", 1: "보통 (1.0x)", 1.4: "터보 (1.4x)" };
+          SoundFX.playOrder();
+          showToast(`⏱️ 틱 진행 속도 변경: ${labelMap[validSpeed]}`, "close");
+        }
+      }
+
       function applyTraderNickname(rawInput, showFeedback = true) {
         const cleaned = (rawInput || "").trim().slice(0, 12) || DEFAULT_NICKNAME;
         safeStorage.setItem(NICKNAME_STORAGE_KEY, cleaned);
@@ -2020,10 +2096,12 @@
         const prevBoard = loadLeaderboard();
         const prevProjectedRank = prevBest > 0 ? computeStandingMetrics(prevBest, prevBoard).projectedRank : 11;
         const savedNick = getSavedNickname();
+        const savedSpeed = getSavedTickSpeed();
 
         state = {
           isGameOver: false,
           traderNickname: savedNick,
+          tickSpeed: savedSpeed,
           cash: INITIAL_CASH,
           contractType: "MNQ",
           selectedQty: "1",
@@ -2087,6 +2165,7 @@
         dom.btnSaveRank.disabled = false;
         dom.btnSaveRank.textContent = "명예의 전당 등록";
         applyTraderNickname(savedNick, false);
+        syncSpeedButtonsUI();
 
         syncButtonsUI();
         updateAllUI();
@@ -2099,17 +2178,8 @@
           drawMainChart();
         });
 
-        // 0.5초마다 1틱 갱신
-        tickTimer = setInterval(() => {
-          if (state.isGameOver) return;
-          state.tickCount++;
-          stepMarketTick(false);
-          state.stats.priceHistory.push({ tick: state.tickCount, price: market.currentPrice });
-          evaluatePositionTriggers();
-          updateAllUI();
-          drawMainChart();
-          renderDOMLadder();
-        }, TICK_INTERVAL_MS);
+        // 선택된 배속에 맞춰 실시간 틱 스케줄러 시작 (시간/이자/지표 타이머는 100ms 실제 초 단위 유지)
+        startTickScheduler();
 
         // 0.1초 정밀 타이머 (라운드 시간, 거시경제 발표, 30초 유휴현금 이자 차감, 멘탈 붕괴)
         fastTimer = setInterval(() => {
@@ -3258,6 +3328,14 @@
           btn.classList.add("active");
           state.chartMode = btn.dataset.mode;
           drawMainChart();
+        });
+      });
+
+      dom.speedModeButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          SoundFX.ensure();
+          const chosen = parseFloat(btn.dataset.speed);
+          applyTickSpeed(chosen, true);
         });
       });
 
