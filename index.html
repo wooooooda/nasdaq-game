@@ -5,297 +5,78 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NQ / MNQ PRO | 나스닥 100 선물 트레이딩 터미널</title>
   <style>
-    :root {
-      --bg-main: #090d16;
-      --bg-panel: #111827;
-      --bg-panel-2: #161f33;
-      --border: #25324b;
-      --text-main: #e5edf8;
-      --text-muted: #8fa1bf;
-      --accent: #38bdf8;
-      --green: #10b981;
-      --green-bg: rgba(16, 185, 129, 0.14);
-      --red: #ef4444;
-      --red-bg: rgba(239, 68, 68, 0.14);
-      --gold: #f59e0b;
-    }
-
-    * {
-      box-sizing: border-box;
-      user-select: none;
-    }
-
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: var(--bg-main);
-      color: var(--text-main);
+      background: #0b101b;
+      color: #e6edf7;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
       min-height: 100vh;
-      display: flex;
-      flex-direction: column;
     }
-
     header {
-      background: var(--bg-panel);
-      border-bottom: 1px solid var(--border);
-      padding: 12px 18px;
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
       justify-content: space-between;
-      gap: 12px;
-    }
-
-    .brand-group {
-      display: flex;
       align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 16px;
+      background: #131b2e;
+      border-bottom: 1px solid #24324d;
     }
-
-    .brand-title {
-      font-weight: 800;
-      font-size: 16px;
-      letter-spacing: 0.3px;
-      color: #ffffff;
-    }
-
-    .symbol-switch {
-      display: inline-flex;
-      background: var(--bg-main);
-      border: 1px solid var(--border);
+    .title { font-weight: 800; font-size: 16px; }
+    .controls, .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    button, input {
+      font-family: inherit;
       border-radius: 8px;
-      padding: 2px;
-      gap: 2px;
+      border: 1px solid #2d3d5c;
+      background: #1a253d;
+      color: #f1f5f9;
+      padding: 7px 11px;
+      font-size: 13px;
+      font-weight: 600;
     }
-
-    .sym-btn {
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
-      padding: 6px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-weight: 700;
-      font-size: 12px;
-    }
-
-    .sym-btn.active {
-      background: var(--accent);
-      color: #06101c;
-    }
-
-    .top-stats {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      flex-wrap: wrap;
+    button { cursor: pointer; }
+    button:hover { border-color: #38bdf8; }
+    button.active { background: #38bdf8; color: #07111e; border-color: #38bdf8; }
+    .long-btn { background: #0f3b2e; border-color: #10b981; color: #6ee7b7; }
+    .short-btn { background: #3d1722; border-color: #ef4444; color: #fca5a5; }
+    .gold-btn { background: #3b2b0d; border-color: #f59e0b; color: #fcd34d; }
+    .pill {
+      background: #182238;
+      border: 1px solid #253452;
+      border-radius: 8px;
+      padding: 6px 10px;
       font-size: 13px;
     }
-
-    .stat-pill {
-      background: var(--bg-panel-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 11px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .stat-label {
-      color: var(--text-muted);
-      font-size: 12px;
-    }
-
-    .stat-val {
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .btn {
-      border: 1px solid var(--border);
-      background: var(--bg-panel-2);
-      color: var(--text-main);
-      padding: 7px 12px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 12px;
-      cursor: pointer;
-    }
-
-    .btn:hover {
-      border-color: var(--accent);
-    }
-
-    .btn-gold {
-      background: rgba(245, 158, 11, 0.16);
-      border-color: var(--gold);
-      color: #fcd34d;
-    }
-
-    .workspace {
-      flex: 1;
+    .pos { color: #34d399; }
+    .neg { color: #f87171; }
+    main {
+      max-width: 1380px;
+      margin: 14px auto;
+      padding: 0 14px;
       display: grid;
-      grid-template-columns: 1fr 340px;
-      gap: 12px;
-      padding: 12px;
-      max-width: 1500px;
-      width: 100%;
-      margin: 0 auto;
+      grid-template-columns: 1fr 320px;
+      gap: 14px;
     }
-
-    @media (max-width: 980px) {
-      .workspace {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .chart-card {
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      min-height: 460px;
-    }
-
-    .chart-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 8px;
-    }
-
-    .price-readout {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-    }
-
-    .live-price {
-      font-size: 26px;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .pos {
-      color: var(--green);
-    }
-
-    .neg {
-      color: var(--red);
-    }
-
-    canvas {
-      width: 100%;
-      flex: 1;
-      min-height: 360px;
-      background: #0b101d;
-      border-radius: 8px;
-      border: 1px solid #1c273d;
-    }
-
-    .side-col {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .panel {
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .box {
+      background: #131b2e;
+      border: 1px solid #24324d;
       border-radius: 12px;
       padding: 14px;
     }
-
-    .panel-title {
-      font-size: 14px;
-      font-weight: 800;
-      margin: 0 0 10px 0;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .qty-row {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      margin-bottom: 10px;
-    }
-
-    .qty-btn {
-      padding: 7px 0;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background: var(--bg-panel-2);
-      color: var(--text-main);
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .qty-btn.active {
-      border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.18);
-      color: #7dd3fc;
-    }
-
-    .order-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-
-    .btn-long {
-      background: var(--green-bg);
-      border: 1px solid var(--green);
-      color: #6ee7b7;
-      padding: 11px;
-      border-radius: 8px;
-      font-weight: 800;
-      cursor: pointer;
-    }
-
-    .btn-short {
-      background: var(--red-bg);
-      border: 1px solid var(--red);
-      color: #fca5a5;
-      padding: 11px;
-      border-radius: 8px;
-      font-weight: 800;
-      cursor: pointer;
-    }
-
-    .btn-close {
+    canvas {
       width: 100%;
-      padding: 10px;
+      height: 360px;
+      display: block;
+      background: #0d1322;
       border-radius: 8px;
-      border: 1px solid #475569;
-      background: #1e293b;
-      color: #f8fafc;
-      font-weight: 700;
-      cursor: pointer;
+      border: 1px solid #1e2a44;
     }
-
-    .kv-list {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      font-size: 13px;
-    }
-
-    .kv-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .modal-backdrop {
+    .row { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; font-size: 13px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+    .modal {
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, 0.72);
@@ -303,84 +84,453 @@
       align-items: center;
       justify-content: center;
       padding: 16px;
-      z-index: 50;
+      z-index: 99;
     }
-
-    .modal-backdrop.open {
-      display: flex;
-    }
-
-    .modal-card {
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+    .modal.open { display: flex; }
+    .modal-inner {
       width: 100%;
       max-width: 520px;
-      padding: 18px;
-      max-height: 88vh;
+      background: #131b2e;
+      border: 1px solid #2b3c5c;
+      border-radius: 12px;
+      padding: 16px;
+      max-height: 85vh;
       overflow-y: auto;
     }
-
-    .modal-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-    }
-
-    .rank-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-      margin-top: 10px;
-    }
-
-    .rank-table th,
-    .rank-table td {
-      padding: 8px 6px;
-      border-bottom: 1px solid #1f2b42;
-      text-align: left;
-    }
-
-    .rank-table th {
-      color: var(--text-muted);
-      font-size: 12px;
-    }
-
-    .reg-row {
-      display: flex;
-      gap: 8px;
-      margin-top: 10px;
-    }
-
-    .nick-input {
-      flex: 1;
-      background: var(--bg-main);
-      border: 1px solid var(--border);
-      color: var(--text-main);
-      border-radius: 8px;
-      padding: 8px 10px;
-      font-size: 13px;
-    }
-
-    .toast {
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #21304d; text-align: left; }
+    th { color: #94a3b8; }
+    #toast {
       position: fixed;
-      bottom: 18px;
-      right: 18px;
+      right: 16px;
+      bottom: 16px;
       background: #1e293b;
-      border: 1px solid var(--accent);
-      color: #ffffff;
+      border: 1px solid #38bdf8;
+      color: #fff;
       padding: 10px 14px;
-      border-radius: 9px;
+      border-radius: 8px;
       font-size: 13px;
       font-weight: 700;
-      opacity: 0;
-      transform: translateY(8px);
-      transition: all 0.2s ease;
-      pointer-events: none;
-      z-index: 80;
+      display: none;
+      z-index: 120;
+    }
+    #toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="controls">
+      <span class="title">NQ / MNQ PRO</span>
+      <button id="btnMNQ" class="active" onclick="changeSymbol('MNQ')">MNQ ($2)</button>
+      <button id="btnNQ" onclick="changeSymbol('NQ')">NQ ($20)</button>
+    </div>
+    <div class="stats">
+      <span class="pill">시간: <strong id="uiTimer">01:30</strong></span>
+      <span class="pill">자산: <strong id="uiEquity">$10,000.00</strong></span>
+      <button class="gold-btn" onclick="openRankModal()">🏆 공용 랭킹</button>
+      <button onclick="openRegModal()">명예의 전당 등록</button>
+      <button onclick="resetRound()">새 라운드</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="box">
+      <div class="row" style="margin-top:0;">
+        <div>
+          <strong id="uiPrice" style="font-size:24px;">20,500.00</strong>
+          <span id="uiDelta" class="pos" style="margin-left:8px;">+0.00 (0.00%)</span>
+        </div>
+        <span id="uiSyncStatus" style="font-size:12px; color:#94a3b8;">공용 DB 확인 중...</span>
+      </div>
+      <canvas id="chartCanvas" width="800" height="360"></canvas>
+    </section>
+
+    <aside class="box">
+      <div class="row" style="margin-top:0;">
+        <strong>주문 (<span id="uiSym">MNQ</span>)</strong>
+      </div>
+      <div class="grid-4">
+        <button class="qty-btn active" onclick="changeQty(1, this)">1</button>
+        <button class="qty-btn" onclick="changeQty(2, this)">2</button>
+        <button class="qty-btn" onclick="changeQty(5, this)">5</button>
+        <button class="qty-btn" onclick="changeQty(10, this)">10</button>
+      </div>
+      <div class="grid-2">
+        <button class="long-btn" onclick="enterTrade('LONG')">▲ 롱 진입</button>
+        <button class="short-btn" onclick="enterTrade('SHORT')">▼ 숏 진입</button>
+      </div>
+      <button style="width:100%; margin-top:8px;" onclick="exitTrade()">전량 청산</button>
+
+      <hr style="border:none; border-top:1px solid #24324d; margin:14px 0;" />
+
+      <div class="row"><span>현금</span><strong id="uiCash">$10,000.00</strong></div>
+      <div class="row"><span>포지션</span><strong id="uiPos">없음</strong></div>
+      <div class="row"><span>미실현 손익</span><strong id="uiUpnl">$0.00</strong></div>
+      <div class="row"><span>최대 연승</span><strong id="uiStreak">0회</strong></div>
+      <div class="row"><span>등급</span><strong id="uiGrade">개미</strong></div>
+    </aside>
+  </main>
+
+  <div class="modal" id="rankModal">
+    <div class="modal-inner">
+      <div class="row" style="margin-top:0;">
+        <strong>🏆 전 유저 공용 랭킹 (TOP 10)</strong>
+        <button onclick="closeModal('rankModal')">닫기</button>
+      </div>
+      <div id="modalSyncStatus" style="font-size:12px; color:#94a3b8;">공용 DB 확인 중...</div>
+      <table>
+        <thead>
+          <tr><th>#</th><th>닉네임</th><th>자산</th><th>연승</th><th>등급</th></tr>
+        </thead>
+        <tbody id="rankBody">
+          <tr><td colspan="5" style="text-align:center; color:#94a3b8;">불러오는 중...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="modal" id="regModal">
+    <div class="modal-inner">
+      <div class="row" style="margin-top:0;">
+        <strong>명예의 전당 공용 등록</strong>
+        <button onclick="closeModal('regModal')">닫기</button>
+      </div>
+      <div class="row"><span>등록 자산</span><strong id="regEquity">$10,000.00</strong></div>
+      <div class="row"><span>연승 / 생존</span><strong id="regMeta">0회 / 0초</strong></div>
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <input id="nickInput" type="text" maxlength="12" placeholder="닉네임 (1~12자)" style="flex:1;" />
+        <button class="gold-btn" id="regSubmitBtn" onclick="submitRank()">등록</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const SUPABASE_CONFIG = {
+      url: "https://cherprrskmwitosageob.supabase.co",
+      anonKey: "sb_publishable_-Pot_zB_IHp0zX5K5AQ_8A_h4WfYnh5",
+      table: "leaderboard"
+    };
+
+    const SPECS = {
+      MNQ: { mult: 2, start: 20500, step: 3.0 },
+      NQ: { mult: 20, start: 20500, step: 4.2 }
+    };
+
+    const START_CASH = 10000;
+    const ROUND_SEC = 90;
+
+    let sym = "MNQ";
+    let qty = 1;
+    let cash = START_CASH;
+    let pos = null;
+    let price = 20500;
+    let basePrice = 20500;
+    let series = [20500];
+    let secLeft = ROUND_SEC;
+    let secElapsed = 0;
+    let streak = 0;
+    let bestStreak = 0;
+    let roundEnded = false;
+    let publicRanks = [];
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 2600);
     }
 
-    .toast.show {
-      opacity: 1;
-      transform: translate
+    function getGrade(eq) {
+      if (eq >= 100000) return "전설의 고래";
+      if (eq >= 50000) return "기관 데스크";
+      if (eq >= 25000) return "프로 스캘퍼";
+      if (eq >= 12000) return "성장 투자자";
+      return "개미";
+    }
+
+    function getUid() {
+      try {
+        let id = localStorage.getItem("nq_uid");
+        if (!id) {
+          id = "u_" + Math.random().toString(36).slice(2, 10);
+          localStorage.setItem("nq_uid", id);
+        }
+        return id;
+      } catch (e) {
+        return "u_guest";
+      }
+    }
+
+    function setStatus(text, color) {
+      const a = document.getElementById("uiSyncStatus");
+      const b = document.getElementById("modalSyncStatus");
+      if (a) { a.textContent = text; a.style.color = color; }
+      if (b) { b.textContent = text; b.style.color = color; }
+    }
+
+    function upnl() {
+      if (!pos) return 0;
+      const spec = SPECS[pos.sym] || SPECS.MNQ;
+      const diff = pos.side === "LONG" ? (price - pos.entry) : (pos.entry - price);
+      return diff * spec.mult * pos.qty;
+    }
+
+    function equity() {
+      return Math.max(0, cash + upnl());
+    }
+
+    function changeSymbol(nextSym) {
+      if (!SPECS[nextSym]) return;
+      sym = nextSym;
+      document.getElementById("btnMNQ").classList.toggle("active", sym === "MNQ");
+      document.getElementById("btnNQ").classList.toggle("active", sym === "NQ");
+      document.getElementById("uiSym").textContent = sym;
+      renderAll();
+    }
+
+    function changeQty(nextQty, btn) {
+      qty = nextQty;
+      document.querySelectorAll(".qty-btn").forEach((b) => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+    }
+
+    function enterTrade(side) {
+      if (roundEnded) { toast("라운드가 끝났습니다. '새 라운드'를 누르세요."); return; }
+      if (pos) { toast("이미 진입한 포지션이 있습니다."); return; }
+      pos = { sym, side, qty, entry: price };
+      toast(`${sym} ${side === "LONG" ? "롱" : "숏"} ${qty}계약 진입`);
+      renderAll();
+    }
+
+    function exitTrade() {
+      if (!pos) { toast("청산할 포지션이 없습니다."); return; }
+      const pnl = upnl();
+      cash = Math.max(0, cash + pnl);
+      if (pnl > 0) {
+        streak += 1;
+        if (streak > bestStreak) bestStreak = streak;
+      } else {
+        streak = 0;
+      }
+      pos = null;
+      toast(`청산 완료 (${pnl >= 0 ? "+" : ""}$${pnl.toFixed(2)})`);
+      renderAll();
+    }
+
+    function resetRound() {
+      const spec = SPECS[sym] || SPECS.MNQ;
+      cash = START_CASH;
+      pos = null;
+      price = spec.start;
+      basePrice = spec.start;
+      series = [price];
+      secLeft = ROUND_SEC;
+      secElapsed = 0;
+      streak = 0;
+      bestStreak = 0;
+      roundEnded = false;
+      renderAll();
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("open");
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove("open");
+    }
+
+    function openRankModal() {
+      openModal("rankModal");
+      renderRanks();
+      loadPublicRanks().then(renderRanks);
+    }
+
+    function openRegModal() {
+      const eq = equity();
+      document.getElementById("regEquity").textContent = "$" + eq.toFixed(2);
+      document.getElementById("regMeta").textContent = `${bestStreak}회 / ${Math.max(1, secElapsed)}초`;
+      openModal("regModal");
+    }
+
+    async function loadPublicRanks() {
+      setStatus("🔄 공용 랭킹 불러오는 중...", "#fbbf24");
+      try {
+        const url = `${SUPABASE_CONFIG.url.replace(/\/+$/, "")}/rest/v1/${SUPABASE_CONFIG.table}?select=id,player_uid,nickname,equity,max_streak,survival_sec,grade&order=equity.desc&limit=10`;
+        const res = await fetch(url, {
+          headers: {
+            apikey: SUPABASE_CONFIG.anonKey,
+            Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`
+          }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rows = await res.json();
+        const myUid = getUid();
+        publicRanks = (Array.isArray(rows) ? rows : []).map((r) => ({
+          nickname: String(r.nickname || "트레이더").slice(0, 12),
+          equity: Number(r.equity) || 0,
+          maxStreak: Number(r.max_streak) || 0,
+          grade: String(r.grade || getGrade(Number(r.equity) || 0)),
+          mine: String(r.player_uid || "") === myUid
+        }));
+        setStatus(
+          publicRanks.length > 0 ? "🌐 전 유저 공용 랭킹 연결됨" : "🌐 공용 랭킹 연결됨 (기록 없음)",
+          "#34d399"
+        );
+      } catch (err) {
+        publicRanks = [];
+        setStatus(`⚠️ 공용 랭킹 오류 (${err.message || "연결 실패"})`, "#f87171");
+      }
+    }
+
+    function renderRanks() {
+      const tbody = document.getElementById("rankBody");
+      if (!tbody) return;
+      if (!publicRanks.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#94a3b8;">등록된 공용 랭킹이 없습니다.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = publicRanks.slice(0, 10).map((r, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td>${r.nickname}${r.mine ? " (나)" : ""}</td>
+          <td>$${r.equity.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          <td>${r.maxStreak}회</td>
+          <td>${r.grade}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function submitRank() {
+      const input = document.getElementById("nickInput");
+      const btn = document.getElementById("regSubmitBtn");
+      const nick = String((input && input.value) || "").trim().slice(0, 12);
+      if (!nick) { toast("닉네임을 입력해 주세요."); return; }
+
+      const eq = Number(equity().toFixed(2));
+      btn.disabled = true;
+      btn.textContent = "등록 중...";
+      try {
+        const url = `${SUPABASE_CONFIG.url.replace(/\/+$/, "")}/rest/v1/${SUPABASE_CONFIG.table}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: {
+            apikey: SUPABASE_CONFIG.anonKey,
+            Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation"
+          },
+          body: JSON.stringify({
+            player_uid: getUid(),
+            nickname: nick,
+            equity: eq,
+            max_streak: bestStreak,
+            survival_sec: Math.max(1, secElapsed),
+            grade: getGrade(eq)
+          })
+        });
+        if (!res.ok) {
+          const msg = await res.text().catch(() => "");
+          throw new Error(`HTTP ${res.status} ${msg}`);
+        }
+        toast("🌐 공용 랭킹 등록 완료!");
+        closeModal("regModal");
+        openRankModal();
+      } catch (err) {
+        toast(`등록 실패: ${err.message || "오류"}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "등록";
+      }
+    }
+
+    function drawChart() {
+      const canvas = document.getElementById("chartCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      if (series.length < 2) return;
+
+      const minV = Math.min(...series);
+      const maxV = Math.max(...series);
+      const pad = Math.max(1, (maxV - minV) * 0.15);
+      const lo = minV - pad;
+      const hi = maxV + pad;
+      const span = Math.max(0.01, hi - lo);
+
+      ctx.beginPath();
+      series.forEach((v, idx) => {
+        const x = 16 + (idx / (series.length - 1)) * (w - 32);
+        const y = 16 + (1 - (v - lo) / span) * (h - 32);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = price >= basePrice ? "#10b981" : "#ef4444";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
+    function renderAll() {
+      const eq = equity();
+      const u = upnl();
+      const diff = price - basePrice;
+      const pct = basePrice ? (diff / basePrice) * 100 : 0;
+
+      document.getElementById("uiPrice").textContent = price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const dEl = document.getElementById("uiDelta");
+      dEl.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(2)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)`;
+      dEl.className = diff >= 0 ? "pos" : "neg";
+
+      const mm = String(Math.floor(secLeft / 60)).padStart(2, "0");
+      const ss = String(secLeft % 60).padStart(2, "0");
+      document.getElementById("uiTimer").textContent = `${mm}:${ss}`;
+
+      document.getElementById("uiEquity").textContent = "$" + eq.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      document.getElementById("uiCash").textContent = "$" + cash.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      const posEl = document.getElementById("uiPos");
+      posEl.textContent = pos ? `${pos.sym} ${pos.side === "LONG" ? "롱" : "숏"} ${pos.qty} @ ${pos.entry.toFixed(2)}` : "없음";
+      posEl.className = pos ? (pos.side === "LONG" ? "pos" : "neg") : "";
+
+      const uEl = document.getElementById("uiUpnl");
+      uEl.textContent = `${u >= 0 ? "+" : ""}$${u.toFixed(2)}`;
+      uEl.className = u >= 0 ? "pos" : "neg";
+
+      document.getElementById("uiStreak").textContent = `${bestStreak}회`;
+      document.getElementById("uiGrade").textContent = getGrade(eq);
+
+      drawChart();
+    }
+
+    setInterval(() => {
+      if (!roundEnded) {
+        const spec = SPECS[sym] || SPECS.MNQ;
+        const move = (Math.random() - 0.495) * spec.step * 2;
+        price = Math.max(1000, Number((price + move).toFixed(2)));
+        series.push(price);
+        if (series.length > 150) series.shift();
+        if (secLeft > 0) {
+          secLeft -= 1;
+          secElapsed += 1;
+        }
+        if (secLeft <= 0) {
+          if (pos) exitTrade();
+          roundEnded = true;
+          toast("라운드 종료! 명예의 전당에 등록해 보세요.");
+        }
+      }
+      renderAll();
+    }, 1000);
+
+    resetRound();
+    loadPublicRanks().then(renderRanks);
+  </script>
+</body>
+</html>
