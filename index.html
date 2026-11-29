@@ -1365,8 +1365,8 @@
       <!-- 명예의 전당 TOP 10 -->
       <div class="hall-of-fame-box">
         <div class="replay-box-title">
-          <span>🏆 명예의 전당 (TOP 10 랭킹 보드)</span>
-          <span style="color:#94a3b8;">MY BEST · NEW 실시간 반영</span>
+          <span>🏆 공용 명예의 전당 (TOP 10 랭킹 보드)</span>
+          <span id="result-hof-sync-status" style="color:#94a3b8;">동기화 대기중...</span>
         </div>
         <table class="hof-table">
           <thead>
@@ -1414,6 +1414,10 @@
       </div>
 
       <div class="hall-of-fame-box">
+        <div class="replay-box-title">
+          <span>🏆 전 유저 공용 명예의 전당 (TOP 10)</span>
+          <span id="standalone-hof-sync-status" style="color:#94a3b8;">동기화 대기중...</span>
+        </div>
         <table class="hof-table">
           <thead>
             <tr>
@@ -1457,9 +1461,39 @@
       const HOF_STORAGE_KEY = "nq_futures_hall_of_fame_v2";
       const BEST_STORAGE_KEY = "nq_futures_personal_best_v2";
       const NICKNAME_STORAGE_KEY = "nq_trader_nickname_v1";
+      const PLAYER_UID_STORAGE_KEY = "nq_trader_player_uid_v1";
+      const LAST_SUBMIT_TS_KEY = "nq_trader_last_submit_ts_v1";
       const DEFAULT_NICKNAME = "나스닥개미";
       const MIN_CANVAS_W = 360;
       const MIN_CANVAS_H = 240;
+
+      // ========================================================================
+      // [공용 랭킹 설정] 아래 Supabase 프로젝트 URL과 Anon Public Key만 입력하면
+      // 모든 접속자가 동일한 공용 명예의 전당 TOP 10을 조회·등록할 수 있습니다.
+      // (미입력 시 자동으로 안전 로컬 폴백 모드로 동작합니다)
+      //
+      // [Supabase 테이블 생성 SQL 예시]
+      // create table public.nasdaq_leaderboard (
+      //   id uuid default gen_random_uuid() primary key,
+      //   player_uid text not null,
+      //   nickname text not null,
+      //   equity numeric not null,
+      //   max_streak integer not null default 0,
+      //   survival_sec integer not null default 0,
+      //   grade text not null default '개미',
+      //   created_at timestamptz default now()
+      // );
+      // alter table public.nasdaq_leaderboard enable row level security;
+      // create policy "Public read" on public.nasdaq_leaderboard for select using (true);
+      // create policy "Public insert" on public.nasdaq_leaderboard for insert with check (equity >= 0 and equity <= 50000000 and char_length(nickname) between 1 and 12);
+      // ========================================================================
+      const SUPABASE_CONFIG = {
+        url: "https://cherprrskmwitosageob.supabase.co",       // 예: "https://your-project-id.supabase.co"
+        anonKey: "sb_publishable_-Pot_zB_IHp0zX5K5AQ_8A_h4WfYnh5",   // 예: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        table: "nasdaq_leaderboard"
+      };
+      const SUBMIT_COOLDOWN_MS = 15000;      // 연속 등록 쿨타임 (15초)
+      const MAX_VALID_EQUITY = 50000000;     // 비정상 금액 상한 필터 ($50,000,000)
 
       // 계약 규격 (MNQ 마이크로 vs NQ 미니)
       const CONTRACT_SPECS = {
@@ -1763,6 +1797,7 @@
         statFeesPaid: document.getElementById("stat-fees-paid"),
         nicknameInput: document.getElementById("nickname-input"),
         btnSaveRank: document.getElementById("btn-save-rank"),
+        resultHofSyncStatus: document.getElementById("result-hof-sync-status"),
         resultHofBody: document.getElementById("result-hof-body"),
         btnRestart: document.getElementById("btn-restart"),
 
@@ -1775,17 +1810,234 @@
         standaloneGapBar: document.getElementById("standalone-gap-bar"),
         standaloneGapPct: document.getElementById("standalone-gap-pct"),
         standaloneGapCallout: document.getElementById("standalone-gap-callout"),
+        standaloneHofSyncStatus: document.getElementById("standalone-hof-sync-status"),
         standaloneHofBody: document.getElementById("standalone-hof-body")
       };
 
       const ctx = dom.canvas ? dom.canvas.getContext("2d") : null;
 
       // ------------------------------------------------------------------------
-      // 6. 유틸리티 & 등급 판정 함수
+      // 7. 공용 명예의 전당(Supabase REST + 안전 로컬 폴백) & 격차 계산 로직
       // ------------------------------------------------------------------------
-      function roundTick(pt) {
-        return Math.round(pt / TICK_SIZE) * TICK_SIZE;
+      let cachedLeaderboard = null;
+      let isPublicBoardConnected = false;
+
+      function getPlayerUid() {
+        let uid = safeStorage.getItem(PLAYER_UID_STORAGE_KEY);
+        if (!uid) {
+          uid = "trader_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+          safeStorage.setItem(PLAYER_UID_STORAGE_KEY, uid);
+        }
+        return uid;
       }
+
+      function sanitizeNickname(raw) {
+        const cleaned = String(raw || "")
+          .replace(/[<>"'`\\/\x00-\x1F\x7F]/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 12);
+        return cleaned || DEFAULT_NICKNAME;
+      }
+
+      function isSupabaseConfigured() {
+        return Boolean(
+          SUPABASE_CONFIG.url &&
+          SUPABASE_CONFIG.anonKey &&
+          SUPABASE_CONFIG.url.startsWith("https://")
+        );
+      }
+
+      function loadLocalLeaderboard() {
+        try {
+          const raw = safeStorage.getItem(HOF_STORAGE_KEY);
+          if (!raw) {
+            safeStorage.setItem(HOF_STORAGE_KEY, JSON.stringify(DEFAULT_LEADERBOARD));
+            return [...DEFAULT_LEADERBOARD];
+          }
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed) || parsed.length === 0) {
+            return [...DEFAULT_LEADERBOARD];
+          }
+          return parsed;
+        } catch (e) {
+          return [...DEFAULT_LEADERBOARD];
+        }
+      }
+
+      function saveLocalLeaderboard(list) {
+        safeStorage.setItem(HOF_STORAGE_KEY, JSON.stringify(list));
+      }
+
+      function getCurrentLeaderboardSnapshot() {
+        return cachedLeaderboard && cachedLeaderboard.length > 0
+          ? cachedLeaderboard
+          : loadLocalLeaderboard();
+      }
+
+      function setSyncStatusLabels(text, color = "#94a3b8") {
+        [dom.resultHofSyncStatus, dom.standaloneHofSyncStatus].forEach((el) => {
+          if (el) {
+            el.textContent = text;
+            el.style.color = color;
+          }
+        });
+      }
+
+      async function fetchPublicLeaderboard() {
+        if (!isSupabaseConfigured()) {
+          isPublicBoardConnected = false;
+          cachedLeaderboard = loadLocalLeaderboard();
+          setSyncStatusLabels("💾 로컬 랭킹 모드 (DB 키 미설정)", "#94a3b8");
+          return cachedLeaderboard;
+        }
+
+        setSyncStatusLabels("🔄 공용 랭킹 불러오는 중...", "#fbbf24");
+        try {
+          const baseUrl = SUPABASE_CONFIG.url.replace(/\/+$/, "");
+          const endpoint = `${baseUrl}/rest/v1/${SUPABASE_CONFIG.table}?select=id,player_uid,nickname,equity,max_streak,survival_sec,grade&order=equity.desc&limit=10`;
+          const res = await fetch(endpoint, {
+            method: "GET",
+            headers: {
+              apikey: SUPABASE_CONFIG.anonKey,
+              Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`,
+              "Content-Type": "application/json"
+            }
+          });
+
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const rows = await res.json();
+          const myUid = getPlayerUid();
+
+          const normalized = (Array.isArray(rows) ? rows : [])
+            .filter((r) => Number.isFinite(Number(r.equity)) && Number(r.equity) >= 0 && Number(r.equity) <= MAX_VALID_EQUITY)
+            .map((r) => ({
+              id: String(r.id || ("pub_" + Math.random())),
+              playerUid: String(r.player_uid || ""),
+              nickname: sanitizeNickname(r.nickname),
+              equity: Number(Number(r.equity).toFixed(2)),
+              maxStreak: Math.max(0, Math.min(999, parseInt(r.max_streak, 10) || 0)),
+              survivalSec: Math.max(1, Math.min(ROUND_DURATION, parseInt(r.survival_sec, 10) || 1)),
+              grade: String(r.grade || getFinalRankGrade(Number(r.equity))),
+              isPlayer: String(r.player_uid || "") === myUid,
+              isNew: false
+            }));
+
+          cachedLeaderboard = normalized.length > 0 ? normalized : loadLocalLeaderboard();
+          saveLocalLeaderboard(cachedLeaderboard);
+          isPublicBoardConnected = true;
+          setSyncStatusLabels("🌐 전 유저 공용 랭킹 실시간 연동됨", "#34d399");
+          return cachedLeaderboard;
+        } catch (err) {
+          isPublicBoardConnected = false;
+          cachedLeaderboard = loadLocalLeaderboard();
+          setSyncStatusLabels("⚠️ 공용 서버 연결 지연 (로컬 백업 표시)", "#f59e0b");
+          return cachedLeaderboard;
+        }
+      }
+
+      async function submitScoreToLeaderboard(entry) {
+        const myUid = getPlayerUid();
+        const safeNick = sanitizeNickname(entry.nickname);
+        const safeEq = Number(entry.equity);
+
+        if (!Number.isFinite(safeEq) || safeEq < 0 || safeEq > MAX_VALID_EQUITY) {
+          throw new Error("유효하지 않은 자산 기록입니다.");
+        }
+
+        const now = Date.now();
+        const lastTs = parseInt(safeStorage.getItem(LAST_SUBMIT_TS_KEY) || "0", 10);
+        if (now - lastTs < SUBMIT_COOLDOWN_MS) {
+          const waitSec = Math.ceil((SUBMIT_COOLDOWN_MS - (now - lastTs)) / 1000);
+          throw new Error(`연속 등록 제한 중입니다. ${waitSec}초 후 다시 시도해 주세요.`);
+        }
+
+        const payload = {
+          player_uid: myUid,
+          nickname: safeNick,
+          equity: Number(safeEq.toFixed(2)),
+          max_streak: Math.max(0, Math.min(999, parseInt(entry.maxStreak, 10) || 0)),
+          survival_sec: Math.max(1, Math.min(ROUND_DURATION, parseInt(entry.survivalSec, 10) || 1)),
+          grade: getFinalRankGrade(safeEq)
+        };
+
+        let insertedId = "run_" + now;
+
+        if (isSupabaseConfigured()) {
+          const baseUrl = SUPABASE_CONFIG.url.replace(/\/+$/, "");
+          const endpoint = `${baseUrl}/rest/v1/${SUPABASE_CONFIG.table}`;
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              apikey: SUPABASE_CONFIG.anonKey,
+              Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`,
+              "Content-Type": "application/json",
+              Prefer: "return=representation"
+            },
+            body: JSON.stringify(payload)
+          });
+
+          if (!res.ok) {
+            throw new Error(`공용 랭킹 서버 응답 오류 (${res.status})`);
+          }
+          const created = await res.json();
+          if (Array.isArray(created) && created[0] && created[0].id) {
+            insertedId = String(created[0].id);
+          }
+          safeStorage.setItem(LAST_SUBMIT_TS_KEY, String(now));
+          const latest = await fetchPublicLeaderboard();
+          return { list: latest, insertedId, remoteSaved: true };
+        }
+
+        // DB 키 미설정 시 로컬 폴백 저장
+        const localList = loadLocalLeaderboard().map((item) => ({ ...item, isNew: false }));
+        localList.push({
+          id: insertedId,
+          playerUid: myUid,
+          nickname: safeNick,
+          equity: payload.equity,
+          maxStreak: payload.max_streak,
+          survivalSec: payload.survival_sec,
+          grade: payload.grade,
+          isPlayer: true,
+          isNew: true,
+          rankClimb: entry.rankClimb || 0
+        });
+        localList.sort((a, b) => b.equity - a.equity);
+        const trimmed = localList.slice(0, 10);
+        saveLocalLeaderboard(trimmed);
+        cachedLeaderboard = trimmed;
+        safeStorage.setItem(LAST_SUBMIT_TS_KEY, String(now));
+        return { list: trimmed, insertedId, remoteSaved: false };
+      }
+
+      function getPersonalBestEquity() {
+        const saved = parseFloat(safeStorage.getItem(BEST_STORAGE_KEY) || "0");
+        const list = getCurrentLeaderboardSnapshot();
+        const myUid = getPlayerUid();
+        const playerRows = list.filter((r) => r.isPlayer || r.playerUid === myUid);
+        const listBest = playerRows.length > 0 ? Math.max(...playerRows.map((r) => r.equity)) : 0;
+        return Math.max(isNaN(saved) ? 0 : saved, listBest);
+      }
+
+      function setPersonalBestEquity(val) {
+        const prev = getPersonalBestEquity();
+        if (val > prev) {
+          safeStorage.setItem(BEST_STORAGE_KEY, String(val));
+          return true;
+        }
+        return false;
+      }
+
+      function getSavedNickname() {
+        const raw = safeStorage.getItem(NICKNAME_STORAGE_KEY);
+        return sanitizeNickname(raw);
+      }
+
+      function roundTick(val) {
+        return Math.round(val / TICK_SIZE) * TICK_SIZE;
+      }
+
       function fmtPt(pt) {
         return pt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       }
@@ -1867,52 +2119,8 @@
       }
 
       // ------------------------------------------------------------------------
-      // 7. 명예의 전당(TOP 10) & 1위 격차 / 순위 상승 계산 로직
+      // 7. 틱 진행 속도 조절 및 닉네임·격차·랭킹 UI 렌더링
       // ------------------------------------------------------------------------
-      function loadLeaderboard() {
-        try {
-          const raw = safeStorage.getItem(HOF_STORAGE_KEY);
-          if (!raw) {
-            safeStorage.setItem(HOF_STORAGE_KEY, JSON.stringify(DEFAULT_LEADERBOARD));
-            return [...DEFAULT_LEADERBOARD];
-          }
-          const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed) || parsed.length === 0) {
-            return [...DEFAULT_LEADERBOARD];
-          }
-          return parsed;
-        } catch (e) {
-          return [...DEFAULT_LEADERBOARD];
-        }
-      }
-
-      function saveLeaderboard(list) {
-        safeStorage.setItem(HOF_STORAGE_KEY, JSON.stringify(list));
-      }
-
-      function getPersonalBestEquity() {
-        const saved = parseFloat(safeStorage.getItem(BEST_STORAGE_KEY) || "0");
-        const list = loadLeaderboard();
-        const playerRows = list.filter((r) => r.isPlayer);
-        const listBest = playerRows.length > 0 ? Math.max(...playerRows.map((r) => r.equity)) : 0;
-        return Math.max(isNaN(saved) ? 0 : saved, listBest);
-      }
-
-      function setPersonalBestEquity(val) {
-        const prev = getPersonalBestEquity();
-        if (val > prev) {
-          safeStorage.setItem(BEST_STORAGE_KEY, String(val));
-          return true;
-        }
-        return false;
-      }
-
-      function getSavedNickname() {
-        const raw = safeStorage.getItem(NICKNAME_STORAGE_KEY);
-        const cleaned = (raw || "").trim().slice(0, 12);
-        return cleaned || DEFAULT_NICKNAME;
-      }
-
       function getSavedTickSpeed() {
         const raw = parseFloat(safeStorage.getItem(SPEED_STORAGE_KEY) || "1");
         return ALLOWED_SPEEDS.includes(raw) ? raw : 1;
@@ -1960,7 +2168,7 @@
       }
 
       function applyTraderNickname(rawInput, showFeedback = true) {
-        const cleaned = (rawInput || "").trim().slice(0, 12) || DEFAULT_NICKNAME;
+        const cleaned = sanitizeNickname(rawInput);
         safeStorage.setItem(NICKNAME_STORAGE_KEY, cleaned);
         if (state) state.traderNickname = cleaned;
 
@@ -2045,21 +2253,25 @@
 
       function renderLeaderboardTable(tbodyEl, highlightRunId = null) {
         if (!tbodyEl) return;
-        const sorted = loadLeaderboard()
+        const sorted = getCurrentLeaderboardSnapshot()
+          .slice()
           .sort((a, b) => b.equity - a.equity)
           .slice(0, 10);
 
         const activeNick = getSavedNickname();
-        // 내 기록 중 최고점 찾기 (isPlayer 플래그 또는 현재 설정된 닉네임 일치)
-        const playerEntries = sorted.filter((r) => r.isPlayer || r.nickname === activeNick);
-        const myBestEquity = playerEntries.length > 0 ? Math.max(...playerEntries.map((r) => r.equity)) : -1;
+        const myUid = getPlayerUid();
+        const personalBest = getPersonalBestEquity();
+
+        // 공용 TOP 10 안에서 내 기록 판별 (playerUid 일치 또는 기존 로컬 isPlayer)
+        const playerEntries = sorted.filter((r) => r.playerUid === myUid || r.isPlayer);
+        const topMyRowEquity = playerEntries.length > 0 ? Math.max(...playerEntries.map((r) => r.equity)) : -1;
 
         tbodyEl.innerHTML = sorted.map((row, idx) => {
           const rankIcon = idx === 0 ? "🥇 1" : idx === 1 ? "🥈 2" : idx === 2 ? "🥉 3" : `${idx + 1}`;
           const eqColor = row.equity > INITIAL_CASH ? "text-up" : row.equity < INITIAL_CASH ? "text-down" : "";
-          const isPlayerRow = Boolean(row.isPlayer || row.nickname === activeNick);
-          const isMyBest = isPlayerRow && Math.abs(row.equity - myBestEquity) < 0.01;
-          const isNewRun = highlightRunId && row.id === highlightRunId;
+          const isMine = Boolean(row.playerUid === myUid || row.isPlayer);
+          const isMyBest = isMine && topMyRowEquity > 0 && Math.abs(row.equity - topMyRowEquity) < 0.01 && Math.abs(row.equity - personalBest) < 1;
+          const isNewRun = highlightRunId && String(row.id) === String(highlightRunId);
 
           let trCls = "";
           if (isMyBest) trCls = "is-player-best";
@@ -2093,7 +2305,7 @@
         clearInterval(fastTimer);
 
         const prevBest = getPersonalBestEquity();
-        const prevBoard = loadLeaderboard();
+        const prevBoard = getCurrentLeaderboardSnapshot();
         const prevProjectedRank = prevBest > 0 ? computeStandingMetrics(prevBest, prevBoard).projectedRank : 11;
         const savedNick = getSavedNickname();
         const savedSpeed = getSavedTickSpeed();
@@ -3156,7 +3368,7 @@
       // ------------------------------------------------------------------------
       // 16. 라운드 종료 & 매매일지 복기 차트 & 명예의 전당 격차/순위 상승 연출
       // ------------------------------------------------------------------------
-      function finishRound(reason) {
+      async function finishRound(reason) {
         if (state.isGameOver) return;
         state.isGameOver = true;
         clearInterval(tickTimer);
@@ -3175,26 +3387,30 @@
         const grade = getFinalRankGrade(finalEq);
         const survivalSec = Math.max(1, Math.round(ROUND_DURATION - state.timeLeft));
 
-        // 개인 최고 기록 갱신 및 예상 순위 변화 계산
-        const board = loadLeaderboard();
-        const newRank = computeStandingMetrics(finalEq, board).projectedRank;
-        const rankClimbed = state.prevProjectedRank > newRank ? (state.prevProjectedRank - newRank) : 0;
+        // 1) 우선 현재 스냅샷으로 모달 즉시 렌더링
+        let board = getCurrentLeaderboardSnapshot();
         const isNewPersonalBest = setPersonalBestEquity(finalEq);
 
-        if (isNewPersonalBest || rankClimbed > 0) {
-          dom.recordCelebrationBanner.classList.add("show");
-          dom.recordCelebrationText.textContent = isNewPersonalBest
-            ? `🎉 개인 최고 기록 경신! (${fmtUSD(finalEq)})`
-            : `🚀 명예의 전당 순위권 도약!`;
-          dom.recordClimbBadge.textContent = rankClimbed > 0
-            ? `▲ ${rankClimbed}계단 상승 (예상 ${newRank}위)`
-            : `예상 ${newRank}위 달성`;
-        } else {
-          dom.recordCelebrationBanner.classList.remove("show");
-        }
+        const applyBoardAndGapUI = (latestBoard) => {
+          const newRank = computeStandingMetrics(finalEq, latestBoard).projectedRank;
+          const rankClimbed = state.prevProjectedRank > newRank ? (state.prevProjectedRank - newRank) : 0;
+          state.lastRankClimbed = rankClimbed;
 
-        // 1위와의 격차 및 바로 위 순위까지 남은 금액 업데이트
-        updateGapCardUI("result", finalEq, board);
+          if (isNewPersonalBest || rankClimbed > 0) {
+            dom.recordCelebrationBanner.classList.add("show");
+            dom.recordCelebrationText.textContent = isNewPersonalBest
+              ? `🎉 개인 최고 기록 경신! (${fmtUSD(finalEq)})`
+              : `🚀 공용 명예의 전당 순위권 도약!`;
+            dom.recordClimbBadge.textContent = rankClimbed > 0
+              ? `▲ ${rankClimbed}계단 상승 (예상 ${newRank}위)`
+              : `예상 ${newRank}위 달성`;
+          } else {
+            dom.recordCelebrationBanner.classList.remove("show");
+          }
+
+          updateGapCardUI("result", finalEq, latestBoard);
+          renderLeaderboardTable(dom.resultHofBody, state.lastRunId);
+        };
 
         dom.modalTitle.textContent = reason === "BANKRUPT"
           ? "💀 마진콜 파산! 매매일지 복기"
@@ -3216,11 +3432,13 @@
           dom.nicknameInput.value = getSavedNickname();
         }
 
-        state.lastRankClimbed = rankClimbed;
-        renderLeaderboardTable(dom.resultHofBody, null);
+        applyBoardAndGapUI(board);
         dom.resultModal.classList.add("show");
-
         requestAnimationFrame(() => drawReplayChart());
+
+        // 2) 공용 랭킹 서버에서 최신 TOP 10 비동기 동기화
+        board = await fetchPublicLeaderboard();
+        applyBoardAndGapUI(board);
       }
 
       function drawReplayChart() {
@@ -3356,18 +3574,21 @@
       dom.canvas.addEventListener("mousedown", onChartPointerDown);
       window.addEventListener("mousemove", onChartPointerMove);
       window.addEventListener("mouseup", onChartPointerUp);
-
       dom.canvas.addEventListener("touchstart", onChartPointerDown, { passive: false });
       window.addEventListener("touchmove", onChartPointerMove, { passive: false });
       window.addEventListener("touchend", onChartPointerUp);
 
-      // 메인 화면 랭킹 조회 모달 열기
-      dom.btnOpenHof.addEventListener("click", () => {
-        const board = loadLeaderboard();
+      // 메인 화면 랭킹 조회 모달 열기 (열 때마다 최신 공용 TOP 10 동기화)
+      dom.btnOpenHof.addEventListener("click", async () => {
+        const initialBoard = getCurrentLeaderboardSnapshot();
         const refEquity = Math.max(getPersonalBestEquity(), getCurrentEquity());
-        updateGapCardUI("standalone", refEquity, board);
+        updateGapCardUI("standalone", refEquity, initialBoard);
         renderLeaderboardTable(dom.standaloneHofBody, state.lastRunId);
         dom.hofOnlyModal.classList.add("show");
+
+        const freshBoard = await fetchPublicLeaderboard();
+        updateGapCardUI("standalone", refEquity, freshBoard);
+        renderLeaderboardTable(dom.standaloneHofBody, state.lastRunId);
       });
       dom.btnCloseHof.addEventListener("click", () => dom.hofOnlyModal.classList.remove("show"));
       dom.btnHofContinue.addEventListener("click", () => dom.hofOnlyModal.classList.remove("show"));
@@ -3383,42 +3604,46 @@
             e.preventDefault();
             SoundFX.ensure();
             applyTraderNickname(dom.preNicknameInput.value, true);
-            dom.preNicknameInput.blur();
           }
         });
       }
 
-      // 닉네임 랭킹 등록
-      dom.btnSaveRank.addEventListener("click", () => {
+      // 닉네임 공용 명예의 전당 등록
+      dom.btnSaveRank.addEventListener("click", async () => {
         if (state.rankSaved) return;
         const nick = applyTraderNickname(dom.nicknameInput.value, false);
         const finalEq = Math.max(0, state.cash);
         const survivalSec = Math.max(1, Math.round(ROUND_DURATION - state.timeLeft));
-        const runId = "run_" + Date.now();
 
-        const list = loadLeaderboard().map((item) => ({ ...item, isNew: false }));
-        list.push({
-          id: runId,
-          nickname: nick,
-          equity: Number(finalEq.toFixed(2)),
-          maxStreak: state.maxWinStreak,
-          survivalSec,
-          grade: getFinalRankGrade(finalEq),
-          isPlayer: true,
-          isNew: true,
-          rankClimb: state.lastRankClimbed || 0
-        });
-        list.sort((a, b) => b.equity - a.equity);
-        const trimmed = list.slice(0, 10);
-        saveLeaderboard(trimmed);
-
-        state.rankSaved = true;
-        state.lastRunId = runId;
         dom.btnSaveRank.disabled = true;
-        dom.btnSaveRank.textContent = "등록 완료 ✓";
+        dom.btnSaveRank.textContent = "공용 랭킹 등록 중...";
 
-        updateGapCardUI("result", finalEq, trimmed);
-        renderLeaderboardTable(dom.resultHofBody, runId);
+        try {
+          const result = await submitScoreToLeaderboard({
+            nickname: nick,
+            equity: finalEq,
+            maxStreak: state.maxWinStreak,
+            survivalSec,
+            rankClimb: state.lastRankClimbed || 0
+          });
+
+          state.rankSaved = true;
+          state.lastRunId = result.insertedId;
+          dom.btnSaveRank.textContent = result.remoteSaved ? "공용 랭킹 등록 완료 ✓" : "로컬 등록 완료 ✓";
+
+          updateGapCardUI("result", finalEq, result.list);
+          renderLeaderboardTable(dom.resultHofBody, result.insertedId);
+          showToast(
+            result.remoteSaved
+              ? `🌐 전 유저 공용 명예의 전당에 [${nick}] 기록이 등록되었습니다!`
+              : `💾 로컬 랭킹에 등록되었습니다. (Supabase 키 설정 시 전 유저 공유)`,
+            "win"
+          );
+        } catch (err) {
+          dom.btnSaveRank.disabled = false;
+          dom.btnSaveRank.textContent = "명예의 전당 등록";
+          showToast(`⚠️ 등록 실패: ${err.message || "잠시 후 다시 시도하세요."}`, "warn");
+        }
       });
 
       dom.btnSoundToggle.addEventListener("click", () => {
@@ -3454,7 +3679,9 @@
       function bootstrapGame() {
         if (isBootstrapped) return;
         isBootstrapped = true;
+        getPlayerUid();
         initGame();
+        fetchPublicLeaderboard();
       }
 
       if (document.readyState === "loading") {
